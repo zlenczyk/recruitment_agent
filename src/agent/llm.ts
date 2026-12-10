@@ -5,6 +5,8 @@ export interface LlmMessage {
   content: string;
 }
 
+export type ReasoningEffort = "none" | "low" | "medium" | "high";
+
 export interface LlmUsage {
   inputTokens: number;
   outputTokens: number;
@@ -61,7 +63,7 @@ function extractUsage(result: unknown): LlmUsage | undefined {
 export function workersAiClient(
   ai: Ai,
   model: string,
-  reasoningEffort: "none" | "low" | "medium" | "high" = "low",
+  reasoningEffort: ReasoningEffort = "low",
 ): LlmClient {
   return {
     model,

@@ -1,7 +1,8 @@
 import { sha256Hex } from "./crypto";
 import { ApiError } from "./errors";
 
-const WINDOW_SECONDS = 60;
+const MINUTE = 60;
+const DAY = 86400;
 
 export function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
@@ -17,8 +18,8 @@ export function secondsUntilUtcMidnight(date = new Date()): number {
 }
 
 /** Salted hash so raw IP addresses are never stored. */
-export async function ipKey(ip: string, salt: string): Promise<string> {
-  return `ip:${(await sha256Hex(`${salt}:${ip}`)).slice(0, 32)}`;
+export async function ipHash(ip: string, salt: string): Promise<string> {
+  return (await sha256Hex(`${salt}:${ip}`)).slice(0, 32);
 }
 
 /**
@@ -30,7 +31,7 @@ export async function enforceRateLimits(
   checks: Array<{ key: string; limit: number }>,
 ): Promise<void> {
   const now = nowSeconds();
-  const windowStart = now - (now % WINDOW_SECONDS);
+  const windowStart = now - (now % MINUTE);
   const statements = checks.map(({ key }) =>
     db
       .prepare(
@@ -47,7 +48,7 @@ export async function enforceRateLimits(
       429,
       "rate_limited",
       "Too many requests. Please retry after the time given in the Retry-After header.",
-      windowStart + WINDOW_SECONDS - now,
+      windowStart + MINUTE - now,
     );
   }
 }
@@ -62,8 +63,65 @@ export async function enforceEnabled(db: D1Database): Promise<void> {
   }
 }
 
+interface WindowSlot {
+  key: string;
+  windowStart: number;
+}
+
+/** Reserves one question from the per-IP daily limit (UTC day). */
+async function reserveIpDaily(db: D1Database, hash: string, limit: number): Promise<WindowSlot> {
+  const now = nowSeconds();
+  const slot = { key: `ipday:${hash}`, windowStart: now - (now % DAY) };
+  const row = await db
+    .prepare(
+      `INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, 1)
+       ON CONFLICT (key, window_start) DO UPDATE SET count = count + 1 WHERE count < ?
+       RETURNING count`,
+    )
+    .bind(slot.key, slot.windowStart, limit)
+    .first<{ count: number }>();
+  if (!row || row.count > limit) {
+    throw new ApiError(
+      429,
+      "ip_daily_limit_exceeded",
+      `This IP address has reached its daily limit of ${limit} questions. It resets at 00:00 UTC.`,
+      secondsUntilUtcMidnight(),
+    );
+  }
+  return slot;
+}
+
+async function releaseIpDaily(db: D1Database, slot: WindowSlot): Promise<void> {
+  await db
+    .prepare("UPDATE rate_limits SET count = count - 1 WHERE key = ? AND window_start = ? AND count > 0")
+    .bind(slot.key, slot.windowStart)
+    .run();
+}
+
+/** Counts one request against the access code's total quota. */
+async function reserveCodeQuota(db: D1Database, accessCodeId: string): Promise<void> {
+  const row = await db
+    .prepare(
+      `UPDATE access_codes SET used_requests = used_requests + 1
+       WHERE id = ? AND used_requests < max_requests
+       RETURNING used_requests`,
+    )
+    .bind(accessCodeId)
+    .first<{ used_requests: number }>();
+  if (!row) {
+    throw new ApiError(429, "code_quota_exceeded", "The request quota of this access code is used up.");
+  }
+}
+
+async function releaseCodeQuota(db: D1Database, accessCodeId: string): Promise<void> {
+  await db
+    .prepare("UPDATE access_codes SET used_requests = used_requests - 1 WHERE id = ? AND used_requests > 0")
+    .bind(accessCodeId)
+    .run();
+}
+
 /** Reserves one request from the global daily budget (resets at 00:00 UTC). */
-export async function reserveDailyBudget(db: D1Database, limit: number): Promise<string> {
+async function reserveDailyBudget(db: D1Database, limit: number): Promise<string> {
   const day = utcDay();
   const row = await db
     .prepare(
@@ -84,18 +142,28 @@ export async function reserveDailyBudget(db: D1Database, limit: number): Promise
   return day;
 }
 
-/** Counts one request against the access code's total quota. */
-export async function reserveCodeQuota(db: D1Database, accessCodeId: string): Promise<void> {
-  const row = await db
-    .prepare(
-      `UPDATE access_codes SET used_requests = used_requests + 1
-       WHERE id = ? AND used_requests < max_requests
-       RETURNING used_requests`,
-    )
-    .bind(accessCodeId)
-    .first<{ used_requests: number }>();
-  if (!row) {
-    throw new ApiError(429, "code_quota_exceeded", "The request quota of this access code is used up.");
+/**
+ * Reserves one question against the per-IP daily limit, the access code quota and the
+ * global daily budget, in that order. A request rejected by one of them gives back what
+ * it already reserved, so 429s never use up the shared daily budget.
+ * Returns the UTC day the budget was charged to.
+ */
+export async function reserveQuestion(
+  db: D1Database,
+  opts: { ipHash: string; ipDailyLimit: number; accessCodeId: string; dailyBudget: number },
+): Promise<string> {
+  const ipSlot = await reserveIpDaily(db, opts.ipHash, opts.ipDailyLimit);
+  try {
+    await reserveCodeQuota(db, opts.accessCodeId);
+  } catch (error) {
+    await releaseIpDaily(db, ipSlot);
+    throw error;
+  }
+  try {
+    return await reserveDailyBudget(db, opts.dailyBudget);
+  } catch (error) {
+    await Promise.all([releaseIpDaily(db, ipSlot), releaseCodeQuota(db, opts.accessCodeId)]);
+    throw error;
   }
 }
 
@@ -112,7 +180,11 @@ export async function recordTokens(
     .run();
 }
 
-/** Opportunistic cleanup of old rate limit windows. */
+/** Opportunistic cleanup of old rate limit windows (minute windows after 1 hour, daily ones after 2 days). */
 export async function pruneRateLimits(db: D1Database): Promise<void> {
-  await db.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(nowSeconds() - 3600).run();
+  const now = nowSeconds();
+  await db.batch([
+    db.prepare("DELETE FROM rate_limits WHERE key NOT LIKE 'ipday:%' AND window_start < ?").bind(now - 3600),
+    db.prepare("DELETE FROM rate_limits WHERE key LIKE 'ipday:%' AND window_start < ?").bind(now - 2 * DAY),
+  ]);
 }

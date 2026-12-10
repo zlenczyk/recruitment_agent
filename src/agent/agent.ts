@@ -1,4 +1,4 @@
-import type { ChatMessage } from "./schema";
+import { LIMITS, type ChatMessage } from "./schema";
 import type { LlmClient, LlmUsage } from "./llm";
 import { buildSystemPrompt } from "./prompt";
 
@@ -23,5 +23,10 @@ export async function answer(messages: ChatMessage[], deps: AnswerDeps): Promise
     [{ role: "system", content: system }, ...messages],
     { maxTokens: deps.maxTokens },
   );
-  return { reply: result.text, usage: result.usage };
+  // Keep every reply within the history limit so clients can always send it back.
+  const reply =
+    result.text.length > LIMITS.maxAssistantChars
+      ? `${result.text.slice(0, LIMITS.maxAssistantChars - 1).trimEnd()}…`
+      : result.text;
+  return { reply, usage: result.usage };
 }

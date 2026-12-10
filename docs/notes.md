@@ -1,6 +1,4 @@
-# Additional notes (beyond the CV)
-
-Details provided by Zuzanna to complete her CV (cv.md).
+# Additional notes – written by Zuzanna to complement her CV
 
 ## Experience per technology
 
@@ -51,12 +49,12 @@ The embeddings and knowledge base were prepared in the Affiliate Program Directo
 
 - **Not in the CV:** if a technology or skill is not mentioned in this CV, I most likely haven't worked with it. I may have only heard of it. This is very likely but not 100% certain.
 - **Employers:** The CV covers my complete professional history in IT. If a company is not listed, I have not worked there.
-- **Programming languages:** I work in TypeScript and JavaScript. I used Java, Python and C++ only during my studies (plus exploratory Python in one project).
+- **Programming languages:** I work in TypeScript and JavaScript (TypeScript at Sanddev since 03.2024 and in the thesis; JavaScript throughout my career). I used Java, Python and C++ only during my studies (plus exploratory Python in one project).
 - **Frameworks:** I have not worked with Angular or Vue.
 - **Client work:** I have agreed requirements directly with a business owner, but I have not had a strictly client-facing role. This is the area I most want to develop.
 - **Backend and cloud:** about one year of experience, with my roots in frontend. I have not done DevOps or set up my own infrastructure.
 - **AI:** I build on LLM APIs as a practitioner. I use MCP as a user, I have built one simple RAG, and I have no experience with ML or training models.
-- **Leadership:** no experience leading people or working as a tech lead.
+- **Leadership:** I have no experience leading people or working as a tech lead.
 
 ## BloomSnap update
 
@@ -64,21 +62,21 @@ The engineering thesis was defended in 02.2026. In 11.2026 the app was deployed 
 
 ## Work preferences & availability
 
-- **Start date:** immediately. No notice period.
-- **Employment:** full-time only. B2B contract or employment contract (UoP). Other forms are not an option.
+- **Start date:** I can start immediately. I have no notice period.
+- **Employment:** I am looking for full-time work only, on a B2B contract or an employment contract (UoP). Other forms are not an option.
 - **Salary expectations:** B2B: PLN 11,000 – 15,000 net per month + VAT. Employment contract (UoP): PLN 10,000 – 15,000 gross per month.
-- **Work mode:** on-site / hybrid in Wrocław, remote across Poland, open to relocation.
-- **Business travel:** open to business travel and client visits when needed.
-- **Working hours:** prefers 8:00 – 16:00, Polish time zone (CET/CEST), but open to other hours when needed, including occasional on-call duty (24/7).
+- **Work mode:** on-site / hybrid in Wrocław, remote across Poland. I am open to relocation.
+- **Business travel:** I am open to business travel and client visits when needed.
+- **Working hours:** I prefer 8:00 – 16:00, Polish time zone (CET/CEST), but I am open to other hours when needed, including occasional on-call duty (24/7).
 
 ## Client work & motivation
 
 - **Client work so far:** in R&D projects at Sanddev, requirements were often loosely defined and there were no designers. I agreed directly with the client what should and should not be built. The client was a business owner on the company side, representing another company.
 - **Better Software Group:** I worked with the client daily, in English. Typical Scrum: planning once every 3 months, plus retrospectives, stand-ups, demos and other ceremonies.
-- **Sanddev:** more experimental R&D work, using both Scrum and Kanban.
+- **Sanddev:** I did more experimental R&D work, using both Scrum and Kanban.
 - **Why Forward Deployed Engineering:** I see FDE as a direction the IT market is moving in and I want to stay in this market. I like what I have done so far and I am open to change. I want to work closer to the business and learn to talk with clients more, which I see as the missing link that has kept me from being more involved in the business side.
 - **Why MKM Labs:** it offers this kind of role, and it works fully with AI agents and current practices.
-- **Role focus:** full-stack and frontend engineer with agentic and AI skills. Interested in roles in this area and in growing towards Forward Deployed Engineering, including working with clients.
+- **Role focus:** I am a full-stack and frontend engineer with agentic and AI skills. I am interested in roles in this area and in growing towards Forward Deployed Engineering, including working with clients.
 
 ## Working approach & teamwork
 

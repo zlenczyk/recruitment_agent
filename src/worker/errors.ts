@@ -4,6 +4,7 @@ export type ErrorCode =
   | "not_found"
   | "payload_too_large"
   | "rate_limited"
+  | "ip_daily_limit_exceeded"
   | "code_quota_exceeded"
   | "upstream_error"
   | "daily_budget_exhausted"

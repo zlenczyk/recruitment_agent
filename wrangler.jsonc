@@ -19,13 +19,20 @@
       "migrations_dir": "migrations"
     }
   ],
-  "observability": { "enabled": true },
+  // Metrics come from the Worker's own console.log lines. Automatic invocation logs and traces
+  // are off because they would store request metadata (including client IPs).
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
   "vars": {
     "MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "MAX_OUTPUT_TOKENS": "800",
     "REASONING_EFFORT": "none",
     "DAILY_REQUEST_LIMIT": "170",
     "RATE_LIMIT_PER_IP": "30",
+    "RATE_LIMIT_PER_IP_DAILY": "40",
     "RATE_LIMIT_PER_CODE": "60"
   }
 }

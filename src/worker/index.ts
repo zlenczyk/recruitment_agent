@@ -1,26 +1,19 @@
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
-import { swaggerUI } from "@hono/swagger-ui";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { answer } from "../agent/agent";
 import { CV_MARKDOWN, NOTES_MARKDOWN } from "../agent/knowledge";
 import { LlmError, workersAiClient } from "../agent/llm";
-import { ChatRequestSchema, ChatResponseSchema, ErrorBodySchema } from "../agent/schema";
+import { ChatRequestSchema, ChatResponseSchema, ErrorBodySchema, LIMITS } from "../agent/schema";
 import { requireAccessCode } from "./auth";
+import { ConfigError, readConfig } from "./config";
+import { DOCS_CSP, DOCS_HTML } from "./docs";
 import { ApiError, errorBody, logMetric } from "./errors";
-import {
-  enforceEnabled,
-  enforceRateLimits,
-  ipKey,
-  pruneRateLimits,
-  recordTokens,
-  reserveCodeQuota,
-  reserveDailyBudget,
-} from "./limits";
+import { enforceEnabled, enforceRateLimits, ipHash, pruneRateLimits, recordTokens, reserveQuestion } from "./limits";
 import type { AppEnv } from "./types";
 
-const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 64 * 1024;
 
 const app = new OpenAPIHono<AppEnv>({
   defaultHook: (result, c) => {
@@ -45,7 +38,7 @@ app.onError((err, c) => {
   if (err instanceof HTTPException && err.status === 400) {
     return c.json(errorBody("invalid_request", "The request body must be valid JSON."), 400);
   }
-  logMetric({ event: "internal_error", path: c.req.path });
+  logMetric({ event: err instanceof ConfigError ? "config_error" : "internal_error", path: c.req.path });
   return c.json(errorBody("internal_error", "Something went wrong."), 500);
 });
 
@@ -114,7 +107,10 @@ const chatRoute = createRoute({
   summary: "Ask Zuzanna's recruitment assistant a question",
   description:
     "Stateless: send the whole conversation in `messages` (oldest first, the last message from `user`). " +
-    "The assistant answers only from Zuzanna's CV and notes and says when it does not know something.",
+    "The assistant answers only from Zuzanna's CV and notes and says when it does not know something. " +
+    `Limits: at most ${LIMITS.maxMessages} messages, user messages up to ${LIMITS.maxUserChars} characters, ` +
+    `assistant messages up to ${LIMITS.maxAssistantChars} characters (replies never exceed this, so they can be sent back as is), ` +
+    `request body up to ${MAX_BODY_BYTES / 1024} KB.`,
   security: [{ AccessCode: [] }],
   middleware: [
     bodyLimit({
@@ -124,12 +120,15 @@ const chatRoute = createRoute({
       },
     }),
     requireAccessCode,
-    // Rate limits run before validation, so even malformed requests are counted.
+    // Per-minute rate limits run before validation, so even malformed requests are counted.
     async (c, next) => {
-      const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+      const config = readConfig(c.env as unknown as Record<string, unknown>);
+      const hash = await ipHash(c.req.header("CF-Connecting-IP") ?? "unknown", config.ipHashSalt);
+      c.set("config", config);
+      c.set("ipHash", hash);
       await enforceRateLimits(c.env.DB, [
-        { key: await ipKey(ip, c.env.IP_HASH_SALT ?? ""), limit: Number(c.env.RATE_LIMIT_PER_IP) },
-        { key: `code:${c.get("accessCodeId")}`, limit: Number(c.env.RATE_LIMIT_PER_CODE) },
+        { key: `ip:${hash}`, limit: config.rateLimitPerIp },
+        { key: `code:${c.get("accessCodeId")}`, limit: config.rateLimitPerCode },
       ]);
       if (Math.random() < 0.05) c.executionCtx.waitUntil(pruneRateLimits(c.env.DB));
       await next();
@@ -151,7 +150,7 @@ const chatRoute = createRoute({
     400: errorResponse("Invalid request body"),
     401: errorResponse("Missing, invalid, expired or revoked access code"),
     413: errorResponse("Request body too large"),
-    429: errorResponse("Rate limit or access code quota exceeded (see Retry-After)"),
+    429: errorResponse("Per-minute rate limit, per-IP daily limit or access code quota exceeded (see Retry-After)"),
     502: errorResponse("The language model failed"),
     503: errorResponse("Daily budget exhausted or service disabled (see Retry-After)"),
   },
@@ -160,19 +159,23 @@ const chatRoute = createRoute({
 app.openapi(chatRoute, async (c) => {
   const { messages } = c.req.valid("json");
   const db = c.env.DB;
+  const config = c.get("config");
 
   await enforceEnabled(db);
-  const day = await reserveDailyBudget(db, Number(c.env.DAILY_REQUEST_LIMIT));
-  await reserveCodeQuota(db, c.get("accessCodeId"));
+  const day = await reserveQuestion(db, {
+    ipHash: c.get("ipHash"),
+    ipDailyLimit: config.rateLimitPerIpDaily,
+    accessCodeId: c.get("accessCodeId"),
+    dailyBudget: config.dailyRequestLimit,
+  });
 
-  const effort = (["none", "low", "medium", "high"] as const).find((e) => e === (c.env.REASONING_EFFORT as string)) ?? "low";
-  const llm = workersAiClient(c.env.AI, c.env.MODEL, effort);
+  const llm = workersAiClient(c.env.AI, config.model, config.reasoningEffort);
   const started = Date.now();
   try {
     const result = await answer(messages, {
       llm,
       today: new Date(),
-      maxTokens: Number(c.env.MAX_OUTPUT_TOKENS),
+      maxTokens: config.maxOutputTokens,
     });
     if (result.usage) c.executionCtx.waitUntil(recordTokens(db, day, result.usage));
     logMetric({
@@ -205,10 +208,11 @@ app.doc31("/openapi.json", {
     version: "1.0.0",
     description:
       "Ask questions about Zuzanna's CV, experience, projects, skills, limitations and work preferences. " +
-      "All endpoints except /api/v1/health require an access code.",
+      "All /api/v1 endpoints except /api/v1/health require an access code. " +
+      "/api/v1/health, /openapi.json and /docs are public.",
   },
 });
 
-app.get("/docs", swaggerUI({ url: "/openapi.json" }));
+app.get("/docs", (c) => c.html(DOCS_HTML, 200, { "Content-Security-Policy": DOCS_CSP }));
 
 export default app;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ApiRequestError, fetchCv, fetchNotes, sendChat, type Message } from "./api";
+import { ApiRequestError, MAX_HISTORY, fetchCv, fetchNotes, sendChat, type Message } from "./api";
 import { Markdown } from "./Markdown";
 
 const STORAGE_KEY = "accessCode";
@@ -125,7 +125,7 @@ function AccessGate({ onSuccess }: { onSuccess: (code: string, docs: Documents) 
     <main className="gate">
       <form onSubmit={submit} className="card">
         <h2>Access code</h2>
-        <p>Enter the access code you received to chat with the assistant and see the CV.</p>
+        <p>Enter the access code you received to chat with the assistant and see the CV and additional notes.</p>
         <label htmlFor="code">Access code</label>
         <input
           id="code"
@@ -275,6 +275,9 @@ function Chat({ code, onUnauthorized }: { code: string; onUnauthorized: () => vo
             )}
           </div>
         ))}
+        {messages.length >= MAX_HISTORY && (
+          <p className="hint">Only the last {MAX_HISTORY} messages are sent as context, so older ones are no longer used.</p>
+        )}
         {busy && <p className="hint">The assistant is typing…</p>}
         {error && (
           <p className="error" role="alert">

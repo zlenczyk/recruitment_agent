@@ -51,9 +51,16 @@ To continue a conversation, send the previous turns as well:
 **Input limits:**
 - at most 12 messages;
 - user messages up to 1,000 characters;
-- assistant messages up to 2,000 characters;
-- request body up to 16 KB;
+- assistant messages up to 4,000 characters (replies never exceed this, so they can always be sent back unchanged);
+- request body up to 64 KB;
 - roles `user` and `assistant` only.
+
+**Usage limits:**
+- 30 requests per minute per IP and 60 per minute per access code;
+- 40 questions per day per IP address;
+- a global daily budget shared by all users, which resets at 00:00 UTC.
+
+A request rejected with `429` does not use up the daily budget.
 
 The assistant answers in the language of the question (English by default).
 
@@ -74,8 +81,9 @@ All errors are JSON: `{ "error": { "code": "...", "message": "..." } }`.
 |---|---|---|
 | 400 | `invalid_request` | Invalid JSON or the body does not match the schema |
 | 401 | `unauthorized` | Missing, invalid, expired or revoked access code |
-| 413 | `payload_too_large` | Body over 16 KB |
+| 413 | `payload_too_large` | Body over 64 KB |
 | 429 | `rate_limited` | Over 30 requests/min per IP or 60/min per code (see `Retry-After`) |
+| 429 | `ip_daily_limit_exceeded` | Over 40 questions per day from one IP address; resets at 00:00 UTC (see `Retry-After`) |
 | 429 | `code_quota_exceeded` | The access code's request quota is used up |
 | 502 | `upstream_error` | The language model failed; retry |
 | 503 | `daily_budget_exhausted` | The global daily budget is used up; it resets at 00:00 UTC (see `Retry-After`) |
@@ -90,8 +98,8 @@ All errors are JSON: `{ "error": { "code": "...", "message": "..." } }`.
                        │
         Cloudflare Worker (Hono + @hono/zod-openapi)
         ├─ static assets: SPA (CSP and security headers)
-        ├─ /api/v1/chat:  access code → rate limit (IP, code) → Zod validation
-        │                 → kill switch → daily budget → code quota → agent
+        ├─ /api/v1/chat:  body limit → access code → rate limit (IP, code) → Zod validation
+        │                 → kill switch → IP daily limit → code quota → daily budget → agent
         ├─ /api/v1/cv, /api/v1/notes, /api/v1/health, /openapi.json, /docs
         │
         ├─ src/agent (framework-agnostic core: prompt, knowledge, LLM client)
@@ -111,7 +119,9 @@ All errors are JSON: `{ "error": { "code": "...", "message": "..." } }`.
   - the code has an expiry date, a request quota and can be revoked with one SQL statement.
 - **Cost limits:**
   - the global daily request budget is set below the Workers AI free allocation, and `max_tokens` caps every answer;
-  - rate limits apply per IP (hashed with a secret salt, raw IPs are never stored) and per code;
+  - rate limits apply per minute (per IP and per code) and per day (per IP), so one user cannot use up the shared daily budget;
+  - IP addresses are stored in D1 only as salted hashes;
+  - a request rejected by a limit gives back what it already reserved, so it never uses up the daily budget;
   - a kill switch in D1 disables the chat without a redeploy.
 - **Prompt injection:**
   - the agent has no tools, does not fetch URLs and accepts no files;
@@ -120,11 +130,13 @@ All errors are JSON: `{ "error": { "code": "...", "message": "..." } }`.
   - the prompt holds no secrets.
 - **Output handling:**
   - the chat renders Markdown without raw HTML and without images;
-  - a strict Content-Security-Policy and other security headers are set.
-- **Factuality:** the model answers only from the CV and the notes. It says when information is missing and marks facts that come from the notes rather than the CV.
+  - a strict Content-Security-Policy and other security headers are set;
+  - Swagger UI on `/docs` is pinned to one version with Subresource Integrity and has its own strict CSP.
+- **Factuality:** the model answers only from the CV and the notes. It says when information is missing and does not invent dates, numbers, employers or durations.
 - **Privacy:**
   - the assistant does not repeat personal data shared in the chat and asks users not to share it;
-  - logs contain metrics only (status, latency, token counts), never conversation content or access codes;
+  - the Worker logs metrics only (status, latency, token counts), never conversation content, access codes or IP addresses;
+  - Cloudflare's automatic invocation logs and traces, which would record request metadata such as client IPs, are turned off;
   - no secrets are stored in the repository.
 - **Previews:** Worker version (preview) URLs are disabled.
 

@@ -33,6 +33,14 @@ describe("ChatRequestSchema", () => {
     expect(ChatRequestSchema.safeParse({ messages: many }).success).toBe(false);
   });
 
+  it("accepts assistant messages up to the reply limit and rejects longer ones", () => {
+    const withReply = (length: number) => ({
+      messages: [user("Hi"), { role: "assistant", content: "x".repeat(length) }, user("And?")],
+    });
+    expect(ChatRequestSchema.safeParse(withReply(LIMITS.maxAssistantChars)).success).toBe(true);
+    expect(ChatRequestSchema.safeParse(withReply(LIMITS.maxAssistantChars + 1)).success).toBe(false);
+  });
+
   it("rejects unknown fields", () => {
     expect(ChatRequestSchema.safeParse({ messages: [user("Hi")], system: "x" }).success).toBe(false);
     expect(ChatRequestSchema.safeParse({ messages: [{ ...user("Hi"), name: "admin" }] }).success).toBe(false);

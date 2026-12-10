@@ -3,40 +3,35 @@ import { z } from "zod";
 export const LIMITS = {
   maxMessages: 12,
   maxUserChars: 1000,
-  maxAssistantChars: 2000,
+  // Replies are capped at this length too (see agent.ts), so a client can always send them back.
+  maxAssistantChars: 4000,
 } as const;
 
-export const ChatMessageSchema = z.strictObject({
-  role: z.enum(["user", "assistant"]),
-  content: z.string().trim().min(1),
-});
+const content = (role: "user" | "assistant", max: number) => {
+  const label = role === "user" ? "A user message" : "An assistant message";
+  return z
+    .string()
+    .trim()
+    .min(1, `${label} cannot be empty.`)
+    .max(max, `${label} can have at most ${max} characters.`);
+};
+
+export const ChatMessageSchema = z.discriminatedUnion("role", [
+  z.strictObject({ role: z.literal("user"), content: content("user", LIMITS.maxUserChars) }),
+  z.strictObject({ role: z.literal("assistant"), content: content("assistant", LIMITS.maxAssistantChars) }),
+]);
 
 export const ChatRequestSchema = z
   .strictObject({
     messages: z.array(ChatMessageSchema).min(1).max(LIMITS.maxMessages),
   })
-  .superRefine((value, ctx) => {
-    value.messages.forEach((message, index) => {
-      const max = message.role === "user" ? LIMITS.maxUserChars : LIMITS.maxAssistantChars;
-      if (message.content.length > max) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["messages", index, "content"],
-          message: `A ${message.role} message can have at most ${max} characters.`,
-        });
-      }
-    });
-    if (value.messages.at(-1)?.role !== "user") {
-      ctx.addIssue({
-        code: "custom",
-        path: ["messages"],
-        message: "The last message must have the role 'user'.",
-      });
-    }
+  .refine((value) => value.messages.at(-1)?.role === "user", {
+    path: ["messages"],
+    message: "The last message must have the role 'user'.",
   });
 
 export const ChatResponseSchema = z.object({
-  reply: z.string(),
+  reply: z.string().max(LIMITS.maxAssistantChars),
 });
 
 export const ErrorBodySchema = z.object({
