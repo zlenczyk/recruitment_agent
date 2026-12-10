@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "recruitment-agent",
+  "main": "./src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // Version (preview) URLs are public when enabled, so keep them off.
+  "preview_urls": false,
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/docs", "/openapi.json"]
+  },
+  "ai": { "binding": "AI" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "recruitment-agent",
+      "database_id": "240349fb-7b9c-44e1-91b3-a335ff74fdc4",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": { "enabled": true },
+  "vars": {
+    "MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "MAX_OUTPUT_TOKENS": "800",
+    "REASONING_EFFORT": "none",
+    "DAILY_REQUEST_LIMIT": "170",
+    "RATE_LIMIT_PER_IP": "30",
+    "RATE_LIMIT_PER_CODE": "60"
+  }
+}
