@@ -27,6 +27,8 @@ async function fetchDocuments(code: string): Promise<Documents> {
 export function App() {
   const [code, setCode] = useState<string | null>(() => sessionStorage.getItem(STORAGE_KEY));
   const [docs, setDocs] = useState<Documents | null>(null);
+  // Narrow screens show either the chat or the documents (pure presentation, see styles.css).
+  const [view, setView] = useState<"chat" | "docs">("chat");
 
   useEffect(() => {
     if (!code || docs) return;
@@ -75,7 +77,7 @@ export function App() {
             <p className="source-info">
               Answers are based on Zuzanna's CV and additional notes – both available{" "}
               <span className="wide-only">on the right</span>
-              <span className="narrow-only">below</span>.
+              <span className="narrow-only">under “CV &amp; notes”</span>.
             </p>
           )}
         </div>
@@ -86,10 +88,20 @@ export function App() {
         )}
       </header>
       {code && docs ? (
-        <main className="layout">
-          <Chat code={code} onUnauthorized={signOut} />
-          <DocumentsPanel docs={docs} />
-        </main>
+        <>
+          <div className="view-switch" role="group" aria-label="Show">
+            <button type="button" aria-pressed={view === "chat"} onClick={() => setView("chat")}>
+              Chat
+            </button>
+            <button type="button" aria-pressed={view === "docs"} onClick={() => setView("docs")}>
+              CV &amp; notes
+            </button>
+          </div>
+          <main className={`layout show-${view}`}>
+            <Chat code={code} onUnauthorized={signOut} />
+            <DocumentsPanel docs={docs} />
+          </main>
+        </>
       ) : (
         <AccessGate onSuccess={signIn} />
       )}
@@ -123,8 +135,8 @@ function AccessGate({ onSuccess }: { onSuccess: (code: string, docs: Documents) 
 
   return (
     <main className="gate">
-      <form onSubmit={submit} className="card">
-        <h2>Access code</h2>
+      <form onSubmit={submit} className="card" aria-labelledby="gate-title">
+        <h2 id="gate-title">Access code</h2>
         <p>Enter the access code you received to chat with the assistant and see the CV and additional notes.</p>
         <label htmlFor="code">Access code</label>
         <input
@@ -141,7 +153,7 @@ function AccessGate({ onSuccess }: { onSuccess: (code: string, docs: Documents) 
             {error}
           </p>
         )}
-        <button type="submit" disabled={busy || !value.trim()}>
+        <button type="submit" className="primary" disabled={busy || !value.trim()} aria-busy={busy}>
           {busy ? "Checking…" : "Continue"}
         </button>
       </form>
@@ -156,6 +168,15 @@ function DocumentsPanel({ docs }: { docs: Documents }) {
     { id: "notes", label: "Additional notes" },
   ] as const;
 
+  // Arrow keys move between tabs (WAI-ARIA tabs pattern).
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next = tab === "cv" ? "notes" : "cv";
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
+
   return (
     <aside className="docs" aria-label="Documents">
       <div role="tablist" aria-label="Documents" className="tabs">
@@ -167,14 +188,16 @@ function DocumentsPanel({ docs }: { docs: Documents }) {
             id={`tab-${t.id}`}
             aria-selected={tab === t.id}
             aria-controls={`panel-${t.id}`}
+            tabIndex={tab === t.id ? 0 : -1}
             className={tab === t.id ? "tab active" : "tab"}
             onClick={() => setTab(t.id)}
+            onKeyDown={onTabKeyDown}
           >
             {t.label}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="markdown">
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="markdown" tabIndex={0}>
         {tab === "cv" && (
           <p className="notice">
             This is a shortened version without private contact details. Recruiters can contact Zuzanna directly via{" "}
@@ -216,6 +239,8 @@ function Chat({ code, onUnauthorized }: { code: string; onUnauthorized: () => vo
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // Nothing to scroll to yet; scrolling now would push the header out of view on phones.
+    if (messages.length === 0 && !busy) return;
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy]);
 
@@ -278,7 +303,16 @@ function Chat({ code, onUnauthorized }: { code: string; onUnauthorized: () => vo
         {messages.length >= MAX_HISTORY && (
           <p className="hint">Only the last {MAX_HISTORY} messages are sent as context, so older ones are no longer used.</p>
         )}
-        {busy && <p className="hint">The assistant is typing…</p>}
+        {busy && (
+          <div className="message assistant typing" role="status">
+            <span className="dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+            <span className="typing-text">The assistant is typing…</span>
+          </div>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -307,7 +341,7 @@ function Chat({ code, onUnauthorized }: { code: string; onUnauthorized: () => vo
             onKeyDown={onKeyDown}
             aria-describedby="privacy-note"
           />
-          <button type="submit" disabled={busy || !input.trim()}>
+          <button type="submit" className="primary send" disabled={busy || !input.trim()}>
             Send
           </button>
         </div>
