@@ -10,8 +10,8 @@ An AI agent that represents me in recruitment. It answers questions about my CV,
 
 Every endpoint except `/api/v1/health`, `/docs` and `/openapi.json` requires an **access code**. The same code works for the web chat and the API (`Authorization: Bearer <code>`).
 
-- The code is delivered separately through a one-time Bitwarden Send link.
-- It is valid for 30 days and allows 1,000 requests.
+- The code is delivered separately through a Bitwarden Send link.
+- It is valid for 30 days and allows 300 questions.
 - It can be revoked at any time without a redeploy.
 - It gives access only to this assistant. It is not an LLM provider key.
 
