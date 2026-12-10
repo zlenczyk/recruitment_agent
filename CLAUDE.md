@@ -9,7 +9,7 @@
 - Zero cost: only free plans (Workers Free, Workers AI free allocation, D1 free). Never enable paid plans or add paid services.
 - No secrets in the repo or in output. Keys live only in .env / .dev.vars (gitignored) or `wrangler secret`. Never print secret values.
 - docs/cv.md and docs/notes.md are read ONLY by the Worker (src/agent/knowledge.ts). Never import them from src/web.
-  The UI shows only cv.md, fetched from the authenticated API.
+  The UI shows them only after authentication, fetched from the API (/api/v1/cv, /api/v1/notes).
 - Do not change the content of docs/cv.md or docs/notes.md unless explicitly asked.
 
 ## Architecture

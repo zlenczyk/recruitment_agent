@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { answer } from "../agent/agent";
-import { CV_MARKDOWN } from "../agent/knowledge";
+import { CV_MARKDOWN, NOTES_MARKDOWN } from "../agent/knowledge";
 import { LlmError, workersAiClient } from "../agent/llm";
 import { ChatRequestSchema, ChatResponseSchema, ErrorBodySchema } from "../agent/schema";
 import { requireAccessCode } from "./auth";
@@ -93,6 +93,20 @@ const cvRoute = createRoute({
 });
 
 app.openapi(cvRoute, (c) => c.body(CV_MARKDOWN, 200, { "Content-Type": "text/markdown; charset=utf-8" }));
+
+const notesRoute = createRoute({
+  method: "get",
+  path: "/api/v1/notes",
+  summary: "Zuzanna's additional notes (beyond the CV) as Markdown",
+  security: [{ AccessCode: [] }],
+  middleware: [requireAccessCode] as const,
+  responses: {
+    200: { description: "Additional notes in Markdown", content: { "text/markdown": { schema: z.string() } } },
+    401: errorResponse("Missing, invalid, expired or revoked access code"),
+  },
+});
+
+app.openapi(notesRoute, (c) => c.body(NOTES_MARKDOWN, 200, { "Content-Type": "text/markdown; charset=utf-8" }));
 
 const chatRoute = createRoute({
   method: "post",

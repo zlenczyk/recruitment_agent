@@ -50,6 +50,7 @@ The embeddings and knowledge base were prepared in the Affiliate Program Directo
 ## Limitations & what's not in my experience
 
 - **Not in the CV:** if a technology or skill is not mentioned in this CV, I most likely haven't worked with it. I may have only heard of it. This is very likely but not 100% certain.
+- **Employers:** The CV covers my complete professional history in IT. If a company is not listed, I have not worked there.
 - **Programming languages:** I work in TypeScript and JavaScript. I used Java, Python and C++ only during my studies (plus exploratory Python in one project).
 - **Frameworks:** I have not worked with Angular or Vue.
 - **Client work:** I have agreed requirements directly with a business owner, but I have not had a strictly client-facing role. This is the area I most want to develop.

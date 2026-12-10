@@ -37,6 +37,10 @@ export async function fetchCv(code: string): Promise<string> {
   return (await request("/api/v1/cv", code)).text();
 }
 
+export async function fetchNotes(code: string): Promise<string> {
+  return (await request("/api/v1/notes", code)).text();
+}
+
 export async function sendChat(code: string, history: Message[]): Promise<string> {
   // The API accepts at most 12 messages and expects the last one from the user.
   let messages = history.slice(-MAX_HISTORY);
